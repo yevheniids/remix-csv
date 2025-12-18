@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import { Link, useSearchParams } from "react-router";
@@ -6,16 +7,20 @@ import Papa from 'papaparse';
 const downloadCSV = (order) => {
   const data = [];
 
+  const baseOrderData = {
+    'Order ID': order.id || '',
+    'Order Name': order.name || '',
+    'Created At': order.createdAt || '',
+    'Customer Name': order.customer ? `${order.customer.firstName} ${order.customer.lastName}` : '',
+    'Customer Email': order.customer?.email || '',
+    'Total Amount': order.totalPriceSet?.shopMoney?.amount || '',
+    'Currency': order.totalPriceSet?.shopMoney?.currencyCode || '',
+  };
+
   if (order.lineItems && order.lineItems.nodes && order.lineItems.nodes.length > 0) {
     order.lineItems.nodes.forEach((item) => {
       data.push({
-        'Order ID': order.id || '',
-        'Order Name': order.name || '',
-        'Created At': order.createdAt || '',
-        'Customer Name': order.customer ? `${order.customer.firstName} ${order.customer.lastName}` : '',
-        'Customer Email': order.customer?.email || '',
-        'Total Amount': order.totalPriceSet?.shopMoney?.amount || '',
-        'Currency': order.totalPriceSet?.shopMoney?.currencyCode || '',
+        ...baseOrderData,
         'Product Title': item.title || '',
         'Quantity': item.quantity || '',
         'Product Price': item.originalUnitPriceSet?.shopMoney?.amount || '',
@@ -23,13 +28,10 @@ const downloadCSV = (order) => {
     });
   } else {
     data.push({
-      'Order ID': order.id || '',
-      'Order Name': order.name || '',
-      'Created At': order.createdAt || '',
-      'Customer Name': order.customer ? `${order.customer.firstName} ${order.customer.lastName}` : '',
-      'Customer Email': order.customer?.email || '',
-      'Total Amount': order.totalPriceSet?.shopMoney?.amount || '',
-      'Currency': order.totalPriceSet?.shopMoney?.currencyCode || '',
+      ...baseOrderData,
+      'Product Title': '',
+      'Quantity': '',
+      'Product Price': '',
     });
   }
 
@@ -83,7 +85,7 @@ export const loader = async ({ request }) => {
             lastName
             email
           }
-          lineItems(first: 2) {
+          lineItems(first: 25) {
             nodes {
               title
               quantity
@@ -125,6 +127,42 @@ export const loader = async ({ request }) => {
 export default function Index({ loaderData }) {
   const { orders, pageInfo } = loaderData || { orders: [], pageInfo: {} };
   const [searchParams] = useSearchParams();
+  const [isExporting, setIsExporting] = useState(false);
+
+  const downloadAllOrdersCSV = async () => {
+    setIsExporting(true);
+
+    try {
+      const response = await fetch('/app/export');
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+
+      link.href = url;
+
+      const contentDisposition = response.headers.get('Content-Disposition');
+      let filename = `all-orders-${new Date().toISOString().split('T')[0]}.csv`;
+
+      if (contentDisposition) {
+        const filenameMatch = contentDisposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i);
+
+        if (filenameMatch && filenameMatch[1]) {
+          filename = filenameMatch[1].replace(/['"]/g, '').trim();
+        }
+      }
+
+      link.setAttribute('download', filename);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Error downloading CSV:', error);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const getNextUrl = () => {
     const params = new URLSearchParams(searchParams);
@@ -151,6 +189,12 @@ export default function Index({ loaderData }) {
           List of orders
         </h1>
       </div>
+      <s-button
+        onClick={downloadAllOrdersCSV}
+        disabled={isExporting}
+      >
+        {isExporting ? 'Exporting...' : 'Export All Orders CSV'}
+      </s-button>
       <s-table>
         <s-table-header-row>
           <s-table-header>Order</s-table-header>
