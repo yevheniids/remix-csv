@@ -184,17 +184,16 @@ export default function Index({ loaderData }) {
 
   return (
     <s-page heading="Orders">
-      <div style={{ marginBottom: '20px', marginTop: '20px' }}>
-        <h1 style={{ fontSize: '28px', fontWeight: 'bold' }}>
-          List of orders
-        </h1>
+      <div style={{ marginBottom: '20px', marginTop: '20px', display: 'flex', alignItems: 'center', gap: '10px', justifyContent: 'space-between' }}>
+        <div>
+          <h1 style={{ fontSize: '28px', fontWeight: 'bold' }}>
+            List of orders
+          </h1>
+        </div>
+        <div>
+          <s-button onClick={downloadAllOrdersCSV} disabled={isExporting}>{isExporting ? 'Exporting...' : 'Export All Orders CSV'}</s-button>
+        </div>
       </div>
-      <s-button
-        onClick={downloadAllOrdersCSV}
-        disabled={isExporting}
-      >
-        {isExporting ? 'Exporting...' : 'Export All Orders CSV'}
-      </s-button>
       <s-table>
         <s-table-header-row>
           <s-table-header>Order</s-table-header>

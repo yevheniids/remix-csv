@@ -3,10 +3,23 @@ import { authenticate } from "../shopify.server";
 import Papa from 'papaparse';
 
 export const loader = async ({ request }) => {
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
   const allOrders = [];
   let hasNextPage = true;
   let cursor = null;
+  const shopDomain = session.shop.replace('.myshopify.com', '');
+
+  const extractOrderId = (gid) => {
+    const match = gid?.match(/\/Order\/(\d+)/);
+
+    return match ? match[1] : '';
+  };
+
+  const getOrderAdminUrl = (orderId) => {
+    const numericId = extractOrderId(orderId);
+
+    return `https://admin.shopify.com/store/${shopDomain}/orders/${numericId}`;
+  };
 
   while (hasNextPage) {
     const response = await admin.graphql(`
@@ -75,7 +88,7 @@ export const loader = async ({ request }) => {
 
   allOrders.forEach((order) => {
     const baseOrderData = {
-      'Order ID': order.id || '',
+      'Order ID': getOrderAdminUrl(order.id) || '',
       'Order Name': order.name || '',
       'Created At': order.createdAt || '',
       'Customer Name': order.customer ? `${order.customer.firstName} ${order.customer.lastName}` : '',
