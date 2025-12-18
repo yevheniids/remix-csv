@@ -1,0 +1,339 @@
+<div class="order-downloader-block" id="order-downloader-{{ block.id }}">
+  <div class="order-downloader-container">
+    <h2 class="order-downloader-title">
+      {{ block.settings.title | default: 'Download Your Orders' }}
+    </h2>
+    <p class="order-downloader-description">
+      {{ block.settings.description | default: 'Enter your email to find and download your orders' }}
+    </p>
+
+    <form class="order-downloader-form" id="order-form-{{ block.id }}">
+      <div class="order-downloader-input-group">
+        <input
+          type="email"
+          id="customer-email-{{ block.id }}"
+          class="order-downloader-input"
+          placeholder="{{ block.settings.email_placeholder | default: 'Enter your email address' }}"
+          required
+        />
+        <button type="submit" class="order-downloader-button" id="search-button-{{ block.id }}">
+          {{ block.settings.button_text | default: 'Find Orders' }}
+        </button>
+      </div>
+    </form>
+
+    <div class="order-downloader-loading" id="loading-{{ block.id }}" style="display: none;">
+      <p>{{ block.settings.loading_text | default: 'Searching for orders...' }}</p>
+    </div>
+
+    <div class="order-downloader-error" id="error-{{ block.id }}" style="display: none;">
+      <p id="error-message-{{ block.id }}"></p>
+    </div>
+
+    <div class="order-downloader-results" id="results-{{ block.id }}" style="display: none;">
+      <h3 id="results-title-{{ block.id }}"></h3>
+      <div class="order-downloader-list" id="orders-list-{{ block.id }}"></div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .order-downloader-block {
+    padding: 20px;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+
+  .order-downloader-title {
+    font-size: 24px;
+    font-weight: bold;
+    margin-bottom: 10px;
+    color: {{ block.settings.title_color | default: '#000' }};
+  }
+
+  .order-downloader-description {
+    margin-bottom: 20px;
+    color: {{ block.settings.text_color | default: '#666' }};
+  }
+
+  .order-downloader-input-group {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .order-downloader-input {
+    flex: 1;
+    padding: 12px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 16px;
+  }
+
+  .order-downloader-button {
+    padding: 12px 24px;
+    background-color: {{ block.settings.button_color | default: '#000' }};
+    color: {{ block.settings.button_text_color | default: '#fff' }};
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .order-downloader-button:hover {
+    opacity: 0.9;
+  }
+
+  .order-downloader-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .order-downloader-loading,
+  .order-downloader-error {
+    padding: 15px;
+    margin: 20px 0;
+    border-radius: 4px;
+  }
+
+  .order-downloader-error {
+    background-color: #fee;
+    color: #c33;
+  }
+
+  .order-downloader-results {
+    margin-top: 30px;
+  }
+
+  .order-item {
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 15px;
+    margin-bottom: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .order-item-info {
+    flex: 1;
+  }
+
+  .order-item-name {
+    font-weight: bold;
+    font-size: 18px;
+    margin-bottom: 5px;
+  }
+
+  .order-item-details {
+    color: #666;
+    font-size: 14px;
+  }
+
+  .order-download-button {
+    padding: 10px 20px;
+    background-color: {{ block.settings.download_button_color | default: '#0066cc' }};
+    color: {{ block.settings.download_button_text_color | default: '#fff' }};
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+  }
+
+  .order-download-button:hover {
+    opacity: 0.9;
+  }
+</style>
+
+<script>
+(function() {
+  const blockId = '{{ block.id }}';
+  const form = document.getElementById('order-form-' + blockId);
+  const emailInput = document.getElementById('customer-email-' + blockId);
+  const searchButton = document.getElementById('search-button-' + blockId);
+  const loadingDiv = document.getElementById('loading-' + blockId);
+  const errorDiv = document.getElementById('error-' + blockId);
+  const errorMessage = document.getElementById('error-message-' + blockId);
+  const resultsDiv = document.getElementById('results-' + blockId);
+  const resultsTitle = document.getElementById('results-title-' + blockId);
+  const ordersList = document.getElementById('orders-list-' + blockId);
+  const shopDomain = '{{ shop.permanent_domain }}';
+  const apiBaseUrl = '{{ block.settings.api_url | default: "/api/orders" }}';
+
+  form.addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const email = emailInput.value.trim();
+
+    if (!email) {
+      showError('Please enter a valid email address');
+      return;
+    }
+
+    hideAll();
+    showLoading();
+    searchButton.disabled = true;
+
+    try {
+      const response = await fetch(`${apiBaseUrl}?email=${encodeURIComponent(email)}&shop=${encodeURIComponent(shopDomain)}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        }
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to fetch orders');
+      }
+
+      if (data.orders && data.orders.length > 0) {
+        displayOrders(data.orders);
+      } else {
+        showError('No orders found for this email address');
+      }
+    } catch (error) {
+      console.error('Error fetching orders:', error);
+      showError('An error occurred while searching for orders. Please try again later.');
+    } finally {
+      hideLoading();
+      searchButton.disabled = false;
+    }
+  });
+
+  function displayOrders(orders) {
+    resultsTitle.textContent = `Found ${orders.length} order(s)`;
+    ordersList.innerHTML = '';
+
+    orders.forEach(order => {
+      const orderItem = document.createElement('div');
+      orderItem.className = 'order-item';
+
+      const orderDate = new Date(order.createdAt).toLocaleDateString();
+      const orderTotal = `${order.totalPriceSet?.shopMoney?.amount || '0'} ${order.totalPriceSet?.shopMoney?.currencyCode || ''}`;
+
+      orderItem.innerHTML = `
+        <div class="order-item-info">
+          <div class="order-item-name">${order.name || 'Order'}</div>
+          <div class="order-item-details">
+            Date: ${orderDate} | Total: ${orderTotal}
+          </div>
+        </div>
+        <a href="${apiBaseUrl}/download?orderId=${encodeURIComponent(order.id)}&shop=${encodeURIComponent(shopDomain)}"
+           class="order-download-button"
+           download>
+          Download CSV
+        </a>
+      `;
+
+      ordersList.appendChild(orderItem);
+    });
+
+    resultsDiv.style.display = 'block';
+  }
+
+  function showLoading() {
+    loadingDiv.style.display = 'block';
+  }
+
+  function hideLoading() {
+    loadingDiv.style.display = 'none';
+  }
+
+  function showError(message) {
+    errorMessage.textContent = message;
+    errorDiv.style.display = 'block';
+  }
+
+  function hideAll() {
+    loadingDiv.style.display = 'none';
+    errorDiv.style.display = 'none';
+    resultsDiv.style.display = 'none';
+  }
+})();
+</script>
+
+{% schema %}
+{
+  "name": "Order Downloader",
+  "target": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "title",
+      "label": "Title",
+      "default": "Download Your Orders"
+    },
+    {
+      "type": "textarea",
+      "id": "description",
+      "label": "Description",
+      "default": "Enter your email to find and download your orders"
+    },
+    {
+      "type": "text",
+      "id": "email_placeholder",
+      "label": "Email Placeholder",
+      "default": "Enter your email address"
+    },
+    {
+      "type": "text",
+      "id": "button_text",
+      "label": "Button Text",
+      "default": "Find Orders"
+    },
+    {
+      "type": "text",
+      "id": "loading_text",
+      "label": "Loading Text",
+      "default": "Searching for orders..."
+    },
+    {
+      "type": "text",
+      "id": "api_url",
+      "label": "API URL",
+      "default": "/api/orders",
+      "info": "Public API endpoint for fetching orders"
+    },
+    {
+      "type": "color",
+      "id": "title_color",
+      "label": "Title Color",
+      "default": "#000000"
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Text Color",
+      "default": "#666666"
+    },
+    {
+      "type": "color",
+      "id": "button_color",
+      "label": "Button Color",
+      "default": "#000000"
+    },
+    {
+      "type": "color",
+      "id": "button_text_color",
+      "label": "Button Text Color",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "download_button_color",
+      "label": "Download Button Color",
+      "default": "#0066cc"
+    },
+    {
+      "type": "color",
+      "id": "download_button_text_color",
+      "label": "Download Button Text Color",
+      "default": "#ffffff"
+    }
+  ]
+}
+{% endschema %}
