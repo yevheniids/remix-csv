@@ -1,6 +1,51 @@
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import { Link, useSearchParams } from "react-router";
+import Papa from 'papaparse';
+
+const downloadCSV = (order) => {
+  const data = [];
+
+  if (order.lineItems && order.lineItems.nodes && order.lineItems.nodes.length > 0) {
+    order.lineItems.nodes.forEach((item) => {
+      data.push({
+        'Order ID': order.id || '',
+        'Order Name': order.name || '',
+        'Created At': order.createdAt || '',
+        'Customer Name': order.customer ? `${order.customer.firstName} ${order.customer.lastName}` : '',
+        'Customer Email': order.customer?.email || '',
+        'Total Amount': order.totalPriceSet?.shopMoney?.amount || '',
+        'Currency': order.totalPriceSet?.shopMoney?.currencyCode || '',
+        'Product Title': item.title || '',
+        'Quantity': item.quantity || '',
+        'Product Price': item.originalUnitPriceSet?.shopMoney?.amount || '',
+      });
+    });
+  } else {
+    data.push({
+      'Order ID': order.id || '',
+      'Order Name': order.name || '',
+      'Created At': order.createdAt || '',
+      'Customer Name': order.customer ? `${order.customer.firstName} ${order.customer.lastName}` : '',
+      'Customer Email': order.customer?.email || '',
+      'Total Amount': order.totalPriceSet?.shopMoney?.amount || '',
+      'Currency': order.totalPriceSet?.shopMoney?.currencyCode || '',
+    });
+  }
+
+  const csv = Papa.unparse(data);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+
+  link.setAttribute('href', url);
+  link.setAttribute('download', `order-${order.name || order.id}.csv`);
+  link.style.visibility = 'hidden';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
 
 export const loader = async ({ request }) => {
   const { admin } = await authenticate.admin(request);
@@ -128,7 +173,9 @@ export default function Index({ loaderData }) {
               <s-table-cell>{order.displayFulfillmentStatus || 'N/A'}</s-table-cell>
               <s-table-cell>{order.displayFinancialStatus || 'N/A'}</s-table-cell>
               <s-table-cell>
-                <s-button>Download order CSV</s-button>
+                <s-button onClick={() => downloadCSV(order)}>
+                  Download order CSV
+                </s-button>
               </s-table-cell>
             </s-table-row>
           ))}
