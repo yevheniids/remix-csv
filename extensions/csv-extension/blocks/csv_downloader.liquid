@@ -6,7 +6,6 @@
     <p class="order-downloader-description">
       {{ block.settings.description | default: 'Enter your email to find and download your orders' }}
     </p>
-
     <form class="order-downloader-form" id="order-form-{{ block.id }}">
       <div class="order-downloader-input-group">
         <input
@@ -21,15 +20,12 @@
         </button>
       </div>
     </form>
-
     <div class="order-downloader-loading" id="loading-{{ block.id }}" style="display: none;">
       <p>{{ block.settings.loading_text | default: 'Searching for orders...' }}</p>
     </div>
-
     <div class="order-downloader-error" id="error-{{ block.id }}" style="display: none;">
       <p id="error-message-{{ block.id }}"></p>
     </div>
-
     <div class="order-downloader-results" id="results-{{ block.id }}" style="display: none;">
       <h3 id="results-title-{{ block.id }}"></h3>
       <div class="order-downloader-list" id="orders-list-{{ block.id }}"></div>
@@ -160,7 +156,7 @@
   const resultsTitle = document.getElementById('results-title-' + blockId);
   const ordersList = document.getElementById('orders-list-' + blockId);
   const shopDomain = '{{ shop.permanent_domain }}';
-  const apiBaseUrl = '{{ block.settings.api_url | default: "/api/orders" }}';
+  const apiBaseUrl = '/apps/orders';
 
   form.addEventListener('submit', async function(e) {
     e.preventDefault();
@@ -177,12 +173,15 @@
     searchButton.disabled = true;
 
     try {
-      const response = await fetch(`${apiBaseUrl}?email=${encodeURIComponent(email)}&shop=${encodeURIComponent(shopDomain)}`, {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
+      const response = await fetch(
+        `${apiBaseUrl}?email=${encodeURIComponent(email)}&shop=${encodeURIComponent(shopDomain)}`,
+        {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+          }
         }
-      });
+      );
 
       const data = await response.json();
 
@@ -196,8 +195,8 @@
         showError('No orders found for this email address');
       }
     } catch (error) {
-      console.error('Error fetching orders:', error);
-      showError('An error occurred while searching for orders. Please try again later.');
+      console.error('Error:', error);
+      showError('An error occurred. Please try again.');
     } finally {
       hideLoading();
       searchButton.disabled = false;
@@ -222,17 +221,70 @@
             Date: ${orderDate} | Total: ${orderTotal}
           </div>
         </div>
-        <a href="${apiBaseUrl}/download?orderId=${encodeURIComponent(order.id)}&shop=${encodeURIComponent(shopDomain)}"
-           class="order-download-button"
-           download>
+        <button
+          class="order-download-button"
+          data-order-id="${order.id}"
+          data-order-name="${order.name || 'order'}">
           Download CSV
-        </a>
+        </button>
       `;
 
       ordersList.appendChild(orderItem);
     });
 
+    const downloadButtons = ordersList.querySelectorAll('.order-download-button');
+
+    downloadButtons.forEach(button => {
+      button.addEventListener('click', handleDownload);
+    });
+
     resultsDiv.style.display = 'block';
+  }
+
+  async function handleDownload(e) {
+    const button = e.target;
+    const orderId = button.getAttribute('data-order-id');
+    const orderName = button.getAttribute('data-order-name');
+
+    button.disabled = true;
+    button.textContent = 'Downloading...';
+
+    try {
+      const response = await fetch(
+        `${apiBaseUrl}/download?orderId=${encodeURIComponent(orderId)}&shop=${encodeURIComponent(shopDomain)}`,
+        {
+          method: 'GET'
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error('Failed to download CSV');
+      }
+
+      const csvContent = await response.text();
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+
+      link.setAttribute('href', url);
+      link.setAttribute('download', `${orderName}.csv`);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      button.textContent = 'Download CSV';
+      button.disabled = false;
+
+    } catch (error) {
+      console.error('Download error:', error);
+      button.textContent = 'Download Failed';
+      setTimeout(() => {
+        button.textContent = 'Download CSV';
+        button.disabled = false;
+      }, 2000);
+    }
   }
 
   function showLoading() {
@@ -290,13 +342,6 @@
       "id": "loading_text",
       "label": "Loading Text",
       "default": "Searching for orders..."
-    },
-    {
-      "type": "text",
-      "id": "api_url",
-      "label": "API URL",
-      "default": "/api/orders",
-      "info": "Public API endpoint for fetching orders"
     },
     {
       "type": "color",

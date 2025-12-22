@@ -25,3 +25,8 @@ scopes = "write_products,read_orders,read_customers"
 
 [auth]
 redirect_urls = [ "https://example.com/api/auth" ]
+
+[app_proxy]
+url = "https://your-app-url.com/api/orders"
+subpath = "orders"
+prefix = "apps"
